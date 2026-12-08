@@ -13,14 +13,9 @@
 
 #refiningPlanResults .plan-dependencies{margin:8px 0;padding:7px 8px;border:1px solid #354450;border-radius:6px}#refiningPlanResults .plan-dependencies summary{cursor:pointer;font-size:13px;font-weight:600;color:#b9c7d4}#refiningPlanResults .plan-dependency-title{font-size:13px;margin-top:6px;color:#e5ecf3}#refiningPlanResults .plan-dependencies .refine-note{font-size:12px;margin:3px 0;overflow-wrap:anywhere}
 
-#refiningPlanResults .plan-child{margin:6px 0 6px 12px;padding:10px 8px;border-left:2px solid #536e82;border-bottom:1px solid #34485a;background:rgba(255,255,255,.025);border-radius:0 6px 6px 0}
-#refiningPlanResults .plan-child-head,#refiningPlanResults .plan-child-price{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0}
-#refiningPlanResults .plan-child-head strong,#refiningPlanResults .plan-child-price span{min-width:0;overflow-wrap:anywhere}
-#refiningPlanResults .plan-child-qty,#refiningPlanResults .plan-child-price strong{white-space:nowrap;flex-shrink:0}
-#refiningPlanResults .plan-child-mode{font-size:12px;color:#b9c7d4;margin:3px 0}
-#refiningPlanResults .plan-child .plan-section{margin:7px 0 4px;font-size:13px}
-#refiningPlanResults .plan-child-price{font-size:13px;margin:4px 0}
-#refiningPlanResults .plan-child .refine-note{font-size:12px;margin:3px 0}
+#refiningPlanResults .plan-child .plan-child-marker{color:#aab7c4;font-size:20px;flex:0 0 28px;text-align:center}
+#refiningPlanResults .plan-child input[readonly]{cursor:default;opacity:1}
+
 </style><style id="v54styles">.tabnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.tabnav button{width:100%;min-width:0;margin:0;padding:9px 5px;font-size:.88rem;min-height:42px;line-height:1.2}#historyTierChecks{grid-template-columns:repeat(4,minmax(0,1fr))}#historyPanel .city-row{flex-wrap:wrap}#historyPanel .city-row span:last-child{white-space:normal;text-align:right} .material-total-cost{font-size:.73em;color:#93a6b9;margin-left:7px;white-space:nowrap}.roi-alert{display:inline-flex;align-items:center;justify-content:center;background:transparent;border:1px solid #ffbd66;color:#ffbd66;border-radius:50%;font-size:.8rem;width:23px;height:23px;padding:0;margin:0 0 0 7px;vertical-align:middle;cursor:pointer}  .city-row.city-new-item{border-top:3px solid #6b8296;padding-top:13px;margin-top:5px}
 .craft-material-heading{display:block;font-size:1.035rem;font-weight:600;letter-spacing:.005em;margin-bottom:3px}
 .total-material-amount{color:#55e69c;font-weight:750}.craft-progress-item{padding:7px 4px 12px}.craft-progress-item .checkline{padding:2px 0}.craft-progress-row{margin:8px 0 10px 31px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.88rem;color:#b9cbd9}.craft-progress-row input[type=range]{width:100%;max-width:370px;accent-color:#55c899;margin:2px 0}.craft-progress-materials{margin-left:31px;white-space:pre-wrap;font-size:1rem}.craft-progress-item:has(input[type=checkbox]:checked) .craft-progress-materials{text-decoration:line-through;color:#8999a7}#refinePanel .refine-compare-inline{border-top:1px dashed #698195;margin:10px 0 3px;padding:8px 2px 4px;font-size:.87rem;line-height:1.6}
@@ -748,23 +743,30 @@ function planMetrics(x){
 function appendPlanDependencies(target,m,fmt,material){
  if(!m.route?.lower)return;
  const roundedQty=n=>Math.max(0,Math.ceil(n*m.output-1e-9));
+ // Child values are derived from the parent route, not independent plan entries.
+ function field(parent,label,value,city){
+  const l=document.createElement('label');l.className='plan-field';
+  const caption=document.createElement('span');caption.textContent=label;
+  const input=document.createElement('input');input.type='number';input.readOnly=true;input.value=Number.isFinite(value)?Math.round(value):'';
+  input.title='Automatisch berekend vanuit het hoofditem';
+  l.append(caption,input);parent.append(l);
+  if(city){const c=document.createElement('div');c.className='refine-note';c.textContent=city;parent.append(c);}
+ }
  function visit(node){
-  const child=document.createElement('div');child.className='plan-child';
-  const head=document.createElement('div');head.className='plan-child-head';
-  const name=document.createElement('strong');name.textContent='↳ '+material+' '+node.tier;
-  const qty=document.createElement('span');qty.className='plan-child-qty';
-  qty.textContent='X '+fmt(roundedQty(node.mode==='make'?node.rawRow.amount:node.amount));
-  head.append(name,qty);child.append(head);
-  const mode=document.createElement('div');mode.className='plan-child-mode';
-  mode.textContent=node.mode==='make'?'Zelf refinen':'Kopen';child.append(mode);
+  const child=document.createElement('div');child.className='plan-entry plan-child';
+  const head=document.createElement('div');head.className='plan-head';
+  const marker=document.createElement('span');marker.className='plan-child-marker';marker.textContent='↳';marker.setAttribute('aria-label','Benodigd lager-tier materiaal');
+  const name=document.createElement('strong');name.textContent=material+' '+node.tier;
+  head.append(marker,name);field(head,'X',roundedQty(node.mode==='make'?node.rawRow.amount:node.amount));child.append(head);
+  const mode=document.createElement('div');mode.className='refine-note';mode.textContent=node.mode==='make'?'Zelf refinen':'Kopen';child.append(mode);
   const buy=document.createElement('div');buy.className='plan-section';buy.textContent='BUY';child.append(buy);
-  function priceRow(label,price,city){const row=document.createElement('div');row.className='plan-child-price';const l=document.createElement('span');l.textContent=label;const v=document.createElement('strong');v.textContent=fmt(price);row.append(l,v);child.append(row);if(city){const c=document.createElement('div');c.className='refine-note';c.textContent=city;child.append(c);}}
   if(node.mode==='make'){
-   const raw=node.rawRow;priceRow(raw.label,raw.price,raw.city);
-   if(node.lower)priceRow(material+' '+node.lower.tier+' ('+(node.lower.mode==='make'?'maakprijs':'aankoopprijs')+')',node.lower.unit,node.lower.mode==='buy'?node.lower.rows[0]?.city:null);
-   const out=document.createElement('div');out.className='refine-note';out.textContent='Benodigd eindproduct: '+fmt(roundedQty(node.amount));child.append(out);
+   const raw=node.rawRow;field(child,raw.label,raw.price,raw.city);
+   if(node.lower)field(child,material+' '+node.lower.tier+' ('+(node.lower.mode==='make'?'maakprijs':'aankoopprijs')+')',node.lower.unit,node.lower.mode==='buy'?node.lower.rows[0]?.city:null);
+   const detail=document.createElement('div');detail.className='refine-tier-detail';
+   const r=document.createElement('div'),l=document.createElement('span'),v=document.createElement('strong');l.textContent='Refinekost';v.textContent=fmt(node.unit);r.append(l,v);detail.append(r);child.append(detail);
    if(node.manual){const note=document.createElement('div');note.className='refine-note';note.textContent='Handmatig aangepaste maakprijs';child.append(note);}
-  }else priceRow(material+' '+node.tier,node.unit,node.rows[0]?.city);
+  }else field(child,material+' '+node.tier,node.unit,node.rows[0]?.city);
   target.append(child);
   if(node.mode==='make'&&node.lower)visit(node.lower);
  }
